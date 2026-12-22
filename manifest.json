@@ -5,7 +5,8 @@
   "icon": "brain-circuit",
   "version": "1.0.0",
   "minAppVersion": "0.9.3",
-  "description": "Sistema di spaced repetition personale e offline con data harvesting JSONL v1.1, filtro di Kalman esteso (EKF), modello Wickelgren, prevenzione overlearning, bilanciamento formati, dashboard e compressione mensile/annuale.",
+  "author": "01FP000",
+  "description": "Automatic offline adaptive spaced repetition for LearnHarness (EKF, Wickelgren power law, FSRS-6 fallback, overlearning guard, compact dashboard, SHA-256 export/import).",
   "main": "main.js",
   "backend": "backend.cjs",
   "styles": "styles.css"

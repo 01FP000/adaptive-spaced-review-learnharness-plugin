@@ -3,7 +3,7 @@
 [![Version](https://img.shields.io/badge/version-1.0.0-blue)](https://github.com/01FP000/adaptive-spaced-review-learnharness-plugin/releases/latest)
 [![LearnHarness](https://img.shields.io/badge/LearnHarness-Plugin%20API%20v1-6366f1)](https://github.com/amosblomqvist/learnharness)
 [![Offline](https://img.shields.io/badge/storage-100%25%20offline-22c55e)](#privacy--storage)
-[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-orange)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 Automatic, offline spaced repetition plugin for [LearnHarness](https://github.com/amosblomqvist/learnharness).
 
@@ -121,6 +121,6 @@ npm test
 - Wixted, J. T., & Carpenter, S. K. (2007). *The Wickelgren Power Law and the Ebbinghaus Savings Function*. [doi:10.1111/j.1467-9280.2007.01862.x](https://doi.org/10.1111/j.1467-9280.2007.01862.x)
 - Wickelgren, W. A. (1974). *Single-trace fragility theory of memory dynamics*. [doi:10.3758/BF03198154](https://doi.org/10.3758/BF03198154)
 - Tabibian, B., et al. (2019). *Enhancing human learning via spaced repetition optimization*. [PMC6410796](https://pmc.ncbi.nlm.nih.gov/articles/PMC6410796/)
-- Plugin license: **AGPL-3.0-only** ([`LICENSE`](LICENSE)) · FSRS-6 fallback (`src/fsrs.cjs`): **MIT** ([`FSRS-LICENSE.txt`](FSRS-LICENSE.txt))
+- Plugin license: **MIT** ([`LICENSE`](LICENSE)) · FSRS-6 fallback (`src/fsrs.cjs`): **MIT** ([`FSRS-LICENSE.txt`](FSRS-LICENSE.txt))
 
 *Built with AI assistance.*

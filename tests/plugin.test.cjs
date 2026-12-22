@@ -11,6 +11,7 @@ const kalman = require('../src/kalman.cjs');
 const wickelgren = require('../src/wickelgren.cjs');
 const fsrs = require('../src/fsrs.cjs');
 const balancer = require('../src/balancer.cjs');
+const autoDifficulty = require('../src/auto-difficulty.cjs');
 const { openStore } = require('../src/store.cjs');
 
 function makeTempDir() {
@@ -260,4 +261,69 @@ test('Fase 10: export/import offline preserva hash SHA-256, deduplica e ripristi
   ctxA._dispose();
   fs.rmSync(dirA, { recursive: true, force: true });
   fs.rmSync(dirB, { recursive: true, force: true });
+});
+
+test('Auto-difficulty: delta timer (response - expected per type & topic) calcola rating oggettivo senza bias', () => {
+  // Fast correct vs slow correct vs wrong vs hint penalty
+  const expMc = autoDifficulty.computeExpectedTimeMs({ itemType: 'multiple_choice', propositionIds: ['t1'], promptLength: 40 });
+  assert.equal(expMc, 6000);
+
+  const fast = autoDifficulty.computeAutoDifficulty({ responseTimeMs: 2200, expectedTimeMs: expMc, responseCorrect: true, hintCount: 0 });
+  assert.equal(fast.rating, 3);
+  assert.equal(fast.label, 'easy');
+  assert.ok(fast.delta_t_ms < 0);
+
+  const onTime = autoDifficulty.computeAutoDifficulty({ responseTimeMs: 6000, expectedTimeMs: expMc, responseCorrect: true, hintCount: 0 });
+  assert.equal(onTime.rating, 2);
+  assert.equal(onTime.label, 'good');
+  assert.equal(onTime.delta_t_ms, 0);
+
+  const slow = autoDifficulty.computeAutoDifficulty({ responseTimeMs: 10500, expectedTimeMs: expMc, responseCorrect: true, hintCount: 0 });
+  assert.equal(slow.rating, 1);
+  assert.equal(slow.label, 'hard');
+  assert.ok(slow.delta_t_ms > 0);
+
+  const wrong = autoDifficulty.computeAutoDifficulty({ responseTimeMs: 1500, expectedTimeMs: expMc, responseCorrect: false, hintCount: 0 });
+  assert.equal(wrong.rating, 0);
+  assert.equal(wrong.label, 'again');
+
+  const withHint = autoDifficulty.computeAutoDifficulty({ responseTimeMs: 6000, expectedTimeMs: expMc, responseCorrect: true, hintCount: 1 });
+  assert.equal(withHint.rating, 1);
+
+  // Topic history adapts expected time smoothly
+  const topicStats = autoDifficulty.buildTopicLatencyStats([
+    { item_type: 'multiple_choice', proposition_ids: ['t_slow'], response_correct: true, hint_used: false, response_time_ms: 12000 },
+    { item_type: 'multiple_choice', proposition_ids: ['t_slow'], response_correct: true, hint_used: false, response_time_ms: 12500 },
+    { item_type: 'multiple_choice', proposition_ids: ['t_slow'], response_correct: true, hint_used: false, response_time_ms: 11800 },
+  ]);
+  const adapted = autoDifficulty.computeExpectedTimeMs({ itemType: 'multiple_choice', propositionIds: ['t_slow'], promptLength: 40, topicStats });
+  assert.ok(adapted > expMc, `Expected adapted (${adapted}) > base (${expMc})`);
+
+  // Backend strictly uses auto-grading when user_answer is provided (ignores manual rating)
+  const dir = makeTempDir();
+  const ctx = makeMockCtx(dir);
+  const service = createService(ctx);
+  service.handlers.upsertItem({
+    id: 'mc_auto',
+    item_type: 'multiple_choice',
+    prompt: '2 + 2 = ?',
+    answer: '4',
+    options: ['3', '4', '5'],
+    proposition_ids: ['n_math'],
+  });
+  const res = service.handlers.logInteraction({
+    item_id: 'mc_auto',
+    item_type: 'multiple_choice',
+    user_answer: '4',
+    response_rating: 0, // attempted biased override must be ignored
+    response_time_ms: 1800,
+    hint_count: 0,
+  });
+  assert.equal(res.responseCorrect, true);
+  assert.equal(res.autoDifficulty.rating, 3);
+  assert.equal(res.record.response_rating, 3);
+  assert.ok(res.record.delta_t_ms < 0);
+
+  ctx._dispose();
+  fs.rmSync(dir, { recursive: true, force: true });
 });

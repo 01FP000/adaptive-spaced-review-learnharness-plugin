@@ -6,7 +6,7 @@
   "version": "1.0.0",
   "minAppVersion": "0.9.3",
   "author": "01FP000",
-  "description": "Automatic offline adaptive spaced repetition for LearnHarness (EKF, Wickelgren power law, FSRS-6 fallback, overlearning guard, compact dashboard, SHA-256 export/import).",
+  "description": "Automatic offline adaptive spaced repetition for LearnHarness (bias-free delta-timer auto-difficulty, EKF, Wickelgren, FSRS-6 fallback, overlearning guard, compact dashboard, SHA-256 export/import).",
   "main": "main.js",
   "backend": "backend.cjs",
   "styles": "styles.css"

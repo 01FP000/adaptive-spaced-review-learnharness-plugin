@@ -12,17 +12,25 @@ Everything runs in the background. You only see a **compact dashboard** and **Ex
 flowchart LR
     A[LearnHarness Topic Graph] --> B[Auto Sync]
     B --> C[EKF + Wickelgren / FSRS-6]
-    C --> D[Review Dialog<br/>no skip]
-    D --> E[JSONL Log +<br/>Monthly/Yearly Aggregates]
-    E --> F[Settings Dashboard<br/>& Export / Import]
+    C --> D[Review Dialog<br/>no skip · no self-rating]
+    D --> E[Auto-Grade +<br/>Delta-Timer Δt]
+    E --> F[JSONL Log +<br/>Monthly/Yearly Aggregates]
+    F --> G[Settings Dashboard<br/>& Export / Import]
 ```
 
 - **Zero clutter** — no buttons in Home, Sidebar, or Graph. Only a compact top-bar debt badge during sessions (opens Settings).
 - **Mandatory review dialog** — opens automatically when items are due, with no skip button and snooze retry (`5m → 15m → 1h`).
+- **Bias-free auto-difficulty** — no self-rating buttons. Correctness is checked automatically and difficulty is derived from a silent delta timer comparing response time against the expected time for that question type and topic.
 - **Overlearning guard** — skips already consolidated items and reactivates them when recall drops below `70%`.
 - **Offline & portable** — all data stays in the plugin's local `data/` folder, with SHA-256 verified JSON export/import.
 
 ## Formulas
+
+**Auto-difficulty (delta timer):**
+
+$$z = \frac{t_{\text{resp}} - t_{\text{expected}}}{t_{\text{expected}}}, \quad s = \text{clamp}\!\left(2.0 - 1.15\tanh(1.35\,z) - p_{\text{hint}},\; 1.0,\; 3.0\right)$$
+
+Incorrect answers score `0` (`Again`). Correct answers map to `Hard` (`< 1.50`), `Good` (`1.50–2.54`), or `Easy` (`≥ 2.55`). $t_{\text{expected}}$ combines question-type baseline (`multiple_choice` 6s, `cloze` 10s, `matching` 15s, `open_ended` 25s), prompt reading length, and smoothed topic history.
 
 **Wickelgren power law** ([Wixted & Carpenter, 2007](https://doi.org/10.1111/j.1467-9280.2007.01862.x)):
 

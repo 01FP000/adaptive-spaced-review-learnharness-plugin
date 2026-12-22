@@ -9,6 +9,7 @@ const fsrs = require('./fsrs.cjs');
 const kalman = require('./kalman.cjs');
 const wickelgren = require('./wickelgren.cjs');
 const balancer = require('./balancer.cjs');
+const autoDifficulty = require('./auto-difficulty.cjs');
 
 const DAY_MS = 86400000;
 
@@ -64,6 +65,18 @@ function createService(ctx) {
   let lastGraphSyncMs = 0;
   let interactionsSinceMaintenance = 0;
   let syncDebounceTimer = null;
+  let cachedTopicLatencyStats = null;
+
+  function getTopicLatencyStats() {
+    if (!cachedTopicLatencyStats) {
+      try {
+        cachedTopicLatencyStats = autoDifficulty.buildTopicLatencyStats(store.readInteractions());
+      } catch {
+        cachedTopicLatencyStats = {};
+      }
+    }
+    return cachedTopicLatencyStats;
+  }
 
   const notify = (topic = 'changed', data) => {
     if (!disposed && !ctx.signal?.aborted && typeof ctx.events?.emit === 'function') {
@@ -208,6 +221,13 @@ function createService(ctx) {
       propositionRecall,
     });
 
+    const expectedTimeMs = autoDifficulty.computeExpectedTimeMs({
+      itemType: chosen.item.item_type,
+      propositionIds: chosen.item.proposition_ids || [],
+      promptLength: String(chosen.item.prompt || '').length,
+      topicStats: getTopicLatencyStats(),
+    });
+
     return {
       item: chosen.item,
       meta: {
@@ -216,6 +236,7 @@ function createService(ctx) {
         algorithm: chosen.algorithm,
         kalmanStdS: chosen.kalman?.std_s ?? null,
         kalmanN: chosen.kalman?.n ?? 0,
+        expectedTimeMs,
       },
       debt: getReviewDebt(),
       sessionCounts: { ...sessionCounts },
@@ -266,10 +287,32 @@ function createService(ctx) {
     const deltaTDays = item.total_attempts > 0 ? Math.max(0, (nowMs - lastTs) / DAY_MS) : 0;
     const deltaTFirstDays = item.total_attempts > 0 ? Math.max(0, (nowMs - firstTs) / DAY_MS) : 0;
 
+    // 0. Objective automatic grading + delta-timer auto-difficulty (no user bias)
+    const rtMs = Math.max(100, Number(input.response_time_ms));
+    const hintCount = Number.isInteger(input.hint_count) ? input.hint_count : (input.hint_used ? 1 : 0);
+    const hasUserAnswer = input.user_answer !== undefined;
+    const responseCorrect = hasUserAnswer
+      ? autoDifficulty.evaluateResponseCorrectness(item, input.user_answer)
+      : !!input.response_correct;
+
+    const expectedTimeMs = autoDifficulty.computeExpectedTimeMs({
+      itemType: input.item_type,
+      propositionIds: propIds,
+      promptLength: String(item.prompt || '').length,
+      topicStats: getTopicLatencyStats(),
+    });
+    const autoDiff = autoDifficulty.computeAutoDifficulty({
+      responseTimeMs: rtMs,
+      expectedTimeMs,
+      responseCorrect,
+      hintCount,
+    });
+    // Always use auto-difficulty rating when user_answer is submitted or no explicit rating is given
+    const rating0to3 = (hasUserAnswer || !Number.isInteger(input.response_rating))
+      ? autoDiff.rating
+      : input.response_rating;
+
     // 1. Update FSRS-6 fallback schedule
-    const rating0to3 = Number.isInteger(input.response_rating)
-      ? input.response_rating
-      : (input.response_correct ? 2 : 0);
     const nextFsrs = fsrs.rate(item.fsrs, rating0to3, nowMs, {
       targetRetention: settings.targetRetention,
     });
@@ -279,10 +322,10 @@ function createService(ctx) {
     const prevKalman = kalmanStates[item.id] || kalman.createInitialKalmanState();
     const nextKalman = kalman.updateKalman(prevKalman, {
       delta_t_days: deltaTDays,
-      response_correct: input.response_correct,
-      response_rating: input.response_rating,
-      response_time_ms: Number(input.response_time_ms),
-      hint_used: !!input.hint_used,
+      response_correct: responseCorrect,
+      response_rating: rating0to3,
+      response_time_ms: rtMs,
+      hint_used: hintCount > 0,
       timestamp,
     });
     kalmanStates[item.id] = nextKalman;
@@ -305,15 +348,14 @@ function createService(ctx) {
       sourceAlgorithm = 'wickelgren_v1';
     } else if (phase === 'kalman_v1') {
       // Conservative prior interval while uncertainty is still high
-      scheduledIntervalDays = input.response_correct
+      scheduledIntervalDays = responseCorrect
         ? Math.max(0.5, Math.min(nextFsrs.scheduled_days, nextKalman.x[0] * 0.6))
         : 0.01;
       sourceAlgorithm = 'kalman_v1';
     }
 
     // 4. Overlearning check (IDEA.md §5)
-    const rtMs = Number(input.response_time_ms);
-    const isFastSuccess = input.response_correct && rtMs <= settings.overlearningLatencyMs && !input.hint_used;
+    const isFastSuccess = responseCorrect && rtMs <= settings.overlearningLatencyMs && hintCount === 0;
     const consecutiveFast = isFastSuccess ? (item.consecutive_fast_successes || 0) + 1 : 0;
     const paramsForGain = getItemParams(item, nextKalman, model);
     const currentRecall = wickelgren.wickelgrenRecall(0.01, paramsForGain);
@@ -348,12 +390,15 @@ function createService(ctx) {
       client_tz_offset_min: Number.isInteger(input.client_tz_offset_min)
         ? input.client_tz_offset_min
         : now.getTimezoneOffset(),
-      response_correct: !!input.response_correct,
-      response_rating: Number.isInteger(input.response_rating) ? input.response_rating : undefined,
+      response_correct: responseCorrect,
+      response_rating: rating0to3,
       response_time_ms: Math.round(rtMs),
-      hint_used: !!input.hint_used,
-      hint_count: Number.isInteger(input.hint_count) ? input.hint_count : (input.hint_used ? 1 : 0),
-      error_type: input.error_type || undefined,
+      expected_time_ms: autoDiff.expected_time_ms,
+      delta_t_ms: autoDiff.delta_t_ms,
+      auto_difficulty_score: autoDiff.auto_difficulty_score,
+      hint_used: hintCount > 0,
+      hint_count: hintCount,
+      error_type: undefined,
       delta_t_days: +deltaTDays.toFixed(6),
       delta_t_first_days: +deltaTFirstDays.toFixed(6),
       prior_successes_item: item.prior_successes || 0,
@@ -366,6 +411,17 @@ function createService(ctx) {
       is_offline_sync: true,
     };
     store.appendInteraction(record);
+
+    // Update cached topic latency stats incrementally for future delta timers
+    if (responseCorrect && hintCount === 0 && rtMs > 0 && rtMs <= 300000) {
+      const stats = getTopicLatencyStats();
+      for (const pid of propIds) {
+        for (const key of [`${pid}::${input.item_type}`, pid]) {
+          if (!stats[key]) stats[key] = { latencies: [] };
+          if (stats[key].latencies.length < 100) stats[key].latencies.push(rtMs);
+        }
+      }
+    }
 
     // 6. Update item snapshot
     const dueMs = nowMs + scheduledIntervalDays * DAY_MS;
@@ -380,8 +436,8 @@ function createService(ctx) {
       scheduled_interval_days: +scheduledIntervalDays.toFixed(4),
       source_algorithm: sourceAlgorithm,
       total_attempts: (item.total_attempts || 0) + 1,
-      prior_successes: (item.prior_successes || 0) + (input.response_correct ? 1 : 0),
-      prior_failures: (item.prior_failures || 0) + (input.response_correct ? 0 : 1),
+      prior_successes: (item.prior_successes || 0) + (responseCorrect ? 1 : 0),
+      prior_failures: (item.prior_failures || 0) + (responseCorrect ? 0 : 1),
       consecutive_fast_successes: consecutiveFast,
       overlearned: ol.overlearned,
       overlearned_reason: ol.reason,
@@ -408,6 +464,8 @@ function createService(ctx) {
 
     return {
       record,
+      responseCorrect,
+      autoDifficulty: autoDiff,
       scheduledIntervalDays: +scheduledIntervalDays.toFixed(4),
       sourceAlgorithm,
       phase,

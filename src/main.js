@@ -164,7 +164,16 @@ export function activate(ctx) {
                 notifyBadges();
               }
               notifyDashboards();
-              status.textContent = strings.savedNotice(res.scheduledIntervalDays, res.overlearned);
+              const ad = res.autoDifficulty;
+              if (ad) {
+                const sign = ad.delta_t_ms >= 0 ? '+' : '';
+                const deltaSec = `${sign}${(ad.delta_t_ms / 1000).toFixed(1)}s`;
+                const mark = res.responseCorrect ? '✓' : '✗';
+                const label = strings.ratings?.[ad.label] || ad.label;
+                status.textContent = `${mark} ${label} (Δt ${deltaSec}) · ${strings.savedNotice(res.scheduledIntervalDays, res.overlearned)}`;
+              } else {
+                status.textContent = strings.savedNotice(res.scheduledIntervalDays, res.overlearned);
+              }
               await loadNext();
             },
           });

@@ -58,7 +58,9 @@ function validateInteractionInput(input) {
   if (!ITEM_TYPES.includes(input.item_type)) {
     throw new Error(`item_type non valido: ${input.item_type}. Atteso uno di: ${ITEM_TYPES.join(', ')}`);
   }
-  if (typeof input.response_correct !== 'boolean') throw new Error('response_correct deve essere booleano.');
+  if (typeof input.response_correct !== 'boolean' && input.user_answer === undefined) {
+    throw new Error('response_correct o user_answer obbligatorio.');
+  }
   const rt = Number(input.response_time_ms);
   if (!Number.isFinite(rt) || rt <= 0) throw new Error('response_time_ms deve essere > 0.');
   if (input.response_rating !== undefined && input.response_rating !== null) {

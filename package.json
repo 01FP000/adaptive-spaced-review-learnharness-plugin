@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "description": "Offline adaptive spaced repetition plugin for LearnHarness (EKF + Wickelgren + FSRS-6 fallback).",
-  "license": "MIT",
+  "license": "LicenseRef-MITNC-1.0",
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node --test tests/*.test.cjs"

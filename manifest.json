@@ -1,0 +1,12 @@
+{
+  "apiVersion": 1,
+  "id": "adaptive-spaced-review",
+  "name": "Adaptive Spaced Review",
+  "icon": "brain-circuit",
+  "version": "1.0.0",
+  "minAppVersion": "0.9.3",
+  "description": "Sistema di spaced repetition personale e offline con data harvesting JSONL v1.1, filtro di Kalman esteso (EKF), modello Wickelgren, prevenzione overlearning, bilanciamento formati, dashboard e compressione mensile/annuale.",
+  "main": "main.js",
+  "backend": "backend.cjs",
+  "styles": "styles.css"
+}

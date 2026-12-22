@@ -1,0 +1,15 @@
+{
+  "name": "adaptive-spaced-review",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Offline adaptive spaced repetition plugin for LearnHarness (EKF + Wickelgren + FSRS-6 fallback).",
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test tests/*.test.cjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}

@@ -9,6 +9,8 @@ Automatic, offline spaced repetition plugin for [LearnHarness](https://github.co
 
 Everything runs in the background. You only see a **compact dashboard** and **Export / Import** inside **Settings → Adaptive Spaced Review** (auto-localized in **English** and **Italian**).
 
+**[Download v1.0.0](https://github.com/01FP000/adaptive-spaced-review-learnharness-plugin/releases/latest)** · **[Changelog](CHANGELOG.md)** · **[License](LICENSE)**
+
 > **Maintenance policy:** Provided as-is. Issues and pull requests are not actively monitored — please **fork** this repository if you want to customize it.
 
 ---
@@ -28,15 +30,15 @@ Everything runs in the background. You only see a **compact dashboard** and **Ex
 
 ```mermaid
 flowchart LR
-    A[LearnHarness<br/>Topic Graph] -->|read-only sync| B[Item ↔ Proposition<br/>Map]
-    B --> C[Scheduler<br/>quotas + prerequisites]
-    C -->|items due| D[Review Dialog<br/>no skip · no self-rating]
-    D -->|answer + silent timer| E[Auto-Grade &<br/>Delta Timer Δt]
-    E --> F[EKF · Wickelgren<br/>FSRS-6 fallback]
-    F --> G[Overlearning Guard]
+    A["LearnHarness Topic Graph"] -->|"read-only sync"| B["Item-Proposition Map"]
+    B --> C["Scheduler (quotas + prereqs)"]
+    C -->|"items due"| D["Review Dialog (no skip)"]
+    D -->|"answer + timer"| E["Auto-Grade & Delta Timer"]
+    E --> F["EKF / Wickelgren / FSRS-6"]
+    F --> G["Overlearning Guard"]
     G --> C
-    E --> H[interactions.jsonl<br/>monthly / yearly rollups]
-    H --> I[Settings Dashboard<br/>& Export / Import]
+    E --> H["JSONL Log & Rollups"]
+    H --> I["Settings Dashboard"]
 ```
 
 ### Question-Type Baselines
@@ -56,28 +58,28 @@ Prompts longer than 80 characters add `+25 ms/char` (capped at `+8 s`). As corre
 
 ### 1. Bias-Free Auto-Difficulty (Delta Timer)
 
-$$
-\Delta t = t_{\text{resp}} - t_{\text{expected}}, \qquad z = \frac{\Delta t}{t_{\text{expected}}}
-$$
+```math
+\Delta t = t_{\text{resp}} - t_{\text{expected}}, \quad z = \frac{\Delta t}{t_{\text{expected}}}
+```
 
-$$
-s = \operatorname{clamp}\!\left(2.0 - 1.15 \tanh(1.35\,z) - p_{\text{hint}},\; 1.0,\; 3.0\right)
-$$
+```math
+s = \text{clamp}\left(2.0 - 1.15 \tanh(1.35 z) - p_{\text{hint}}, 1.0, 3.0\right)
+```
 
 | Outcome | Score | Mapped Rating |
 | --- | :---: | --- |
 | Incorrect | `0.00` | `0 · Again` |
 | Correct | `< 1.50` | `1 · Hard` |
 | Correct | `1.50 – 2.54` | `2 · Good` |
-| Correct | `≥ 2.55` | `3 · Easy` |
+| Correct | `>= 2.55` | `3 · Easy` |
 
 ### 2. Wickelgren Power Law & Optimal Interval
 
 Retention $m(t)$ after $t$ elapsed days ([Wixted & Carpenter, 2007](https://doi.org/10.1111/j.1467-9280.2007.01862.x); [Wickelgren, 1974](https://doi.org/10.3758/BF03198154)):
 
-$$
-m(t) = \lambda (1 + \beta t)^{-\psi}, \qquad t^* = \frac{(\lambda / r_{\text{target}})^{1/\psi} - 1}{\beta}
-$$
+```math
+m(t) = \lambda (1 + \beta t)^{-\psi}, \quad t^* = \frac{(\lambda / r_{\text{target}})^{1/\psi} - 1}{\beta}
+```
 
 Default target retention is $r_{\text{target}} = 0.90$.
 
